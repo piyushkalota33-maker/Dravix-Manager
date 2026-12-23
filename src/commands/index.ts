@@ -1,0 +1,1 @@
+import { pingCommand } from "./ping";
