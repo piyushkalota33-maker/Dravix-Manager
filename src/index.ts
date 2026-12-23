@@ -1,13 +1,13 @@
-
 import {
   Client,
   GatewayIntentBits,
   Events,
   REST,
-  Routes,
-  SlashCommandBuilder
+  Routes
 } from "discord.js";
+
 import dotenv from "dotenv";
+import { commands } from "./commands";
 
 dotenv.config();
 
@@ -15,19 +15,12 @@ const TOKEN = process.env.DISCORD_TOKEN;
 const CLIENT_ID = process.env.CLIENT_ID;
 
 if (!TOKEN || !CLIENT_ID) {
-  throw new Error("Missing DISCORD_TOKEN or CLIENT_ID in environment variables.");
+  throw new Error("Missing DISCORD_TOKEN or CLIENT_ID.");
 }
 
 const client = new Client({
   intents: [GatewayIntentBits.Guilds]
 });
-
-const commands = [
-  new SlashCommandBuilder()
-    .setName("ping")
-    .setDescription("Check Dravix Manager bot latency")
-    .toJSON()
-];
 
 client.once(Events.ClientReady, async (readyClient) => {
   console.log("--------------------------------");
@@ -41,7 +34,9 @@ client.once(Events.ClientReady, async (readyClient) => {
 
     await rest.put(
       Routes.applicationCommands(CLIENT_ID),
-      { body: commands }
+      {
+        body: commands.map(command => command.data.toJSON())
+      }
     );
 
     console.log("Slash commands registered successfully.");
@@ -53,11 +48,28 @@ client.once(Events.ClientReady, async (readyClient) => {
 client.on(Events.InteractionCreate, async (interaction) => {
   if (!interaction.isChatInputCommand()) return;
 
-  if (interaction.commandName === "ping") {
-    await interaction.reply({
-      content: `Pong! 🏓 ${client.ws.ping}ms`,
-      ephemeral: true
-    });
+  const command = commands.find(
+    cmd => cmd.data.name === interaction.commandName
+  );
+
+  if (!command) return;
+
+  try {
+    await command.execute(interaction);
+  } catch (error) {
+    console.error("Command execution failed:", error);
+
+    if (interaction.replied || interaction.deferred) {
+      await interaction.followUp({
+        content: "Something went wrong while executing this command.",
+        ephemeral: true
+      });
+    } else {
+      await interaction.reply({
+        content: "Something went wrong while executing this command.",
+        ephemeral: true
+      });
+    }
   }
 });
 
